@@ -1,0 +1,24 @@
+{
+  "name": "stardew-mod-kit",
+  "version": "0.1.0",
+  "description": "Stardew Valley mod scanner CLI",
+  "main": "src/scanner.js",
+  "bin": {
+    "stardew-mod-kit": "bin/cli.js"
+  },
+  "scripts": {
+    "test": "node test/fixtures/mods/Mod1/manifest.test.js && node test/fixtures/mods/Mod3_malformed/manifest.test.js",
+    "scan": "node bin/cli.js --path test/fixtures/mods",
+    "scan:json": "node bin/cli.js --path test/fixtures/mods --json"
+  },
+  "keywords": [
+    "stardew-valley",
+    "mods",
+    "scanner"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "semver": "^7.7.4"
+  }
+}

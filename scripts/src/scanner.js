@@ -1,0 +1,92 @@
+const fs = require('fs');
+const path = require('path');
+const { parseManifest } = require('./manifest');
+
+/**
+ * Scan a mods directory for all valid mod folders.
+ * @param {string} modsDir
+ * @returns {{scanned_at: string, mods_dir: string, mods: Array, skipped: Array}}
+ */
+function scanMods(modsDir) {
+  const result = {
+    scanned_at: new Date().toISOString(),
+    mods_dir: modsDir,
+    mods: [],
+    skipped: [],
+  };
+
+  if (!fs.existsSync(modsDir)) {
+    return result;
+  }
+
+  let items;
+  try {
+    items = fs.readdirSync(modsDir);
+  } catch (e) {
+    return result;
+  }
+
+  for (const item of items) {
+    const fullPath = path.join(modsDir, item);
+    let stat;
+    try {
+      stat = fs.statSync(fullPath);
+    } catch (e) {
+      continue;
+    }
+
+    if (!stat.isDirectory()) continue;
+
+    const manifestPath = path.join(fullPath, 'manifest.json');
+    if (!fs.existsSync(manifestPath)) {
+      // Check one level deeper: some mods (e.g. SVE) are collections with
+      // sub-directories that each have their own manifest.json.
+      let foundNested = false;
+      try {
+        const subs = fs.readdirSync(fullPath);
+        for (const sub of subs) {
+          const subFullPath = path.join(fullPath, sub);
+          const subManifest = path.join(subFullPath, 'manifest.json');
+          if (fs.statSync(subFullPath).isDirectory() && fs.existsSync(subManifest)) {
+            const mod = parseManifest(subManifest);
+            if (!mod.error) {
+              result.mods.push({
+                id: mod.id,
+                name: mod.name,
+                version: mod.version,
+                update_keys: mod.update_keys,
+                path: subFullPath,
+                folderName: item + '/' + sub,
+              });
+              foundNested = true;
+            } else {
+              result.skipped.push({ name: item + '/' + sub, reason: mod.error });
+            }
+          }
+        }
+      } catch (e) { /* ignore readdir errors */ }
+      if (!foundNested) {
+        result.skipped.push({ name: item, reason: 'no manifest.json' });
+      }
+      continue;
+    }
+
+    const mod = parseManifest(manifestPath);
+    if (mod.error) {
+      result.skipped.push({ name: item, reason: mod.error });
+    } else {
+      result.mods.push({
+        id: mod.id,
+        name: mod.name,
+        version: mod.version,
+        update_keys: mod.update_keys,
+        path: fullPath,
+        folderName: item,
+      });
+    }
+  }
+
+  return result;
+}
+
+module.exports = { scanMods };

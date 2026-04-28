@@ -1,0 +1,41 @@
+name: StardewValley-mods-skills
+description: >
+  Update and install Stardew Valley mods end-to-end.
+  Scan, check Nexus/GitHub sources, download via OpenCLI browser,
+  extract, replace files, and git commit. Supports fresh install from Nexus mod ID.
+trigger:
+  - 更新星露谷mod
+  - 更新mod
+  - 升级星露谷
+  - update stardew mods
+  - update my mods
+  - check mod updates
+  - 检查mod更新
+  - 安装星露谷mod
+  - 安装mod
+  - install stardew mod
+  - install mod
+capabilities:
+  - Scan mods directory for installed mods with versions
+  - Check Nexus Mods and GitHub for updates
+  - Download mods via OpenCLI browser automation (4 UI paths)
+  - Extract and replace mod files with git versioning
+  - Rollback to previous versions via git
+  - Install/update SMAPI mod loader
+  - Fresh install of new mods from Nexus ID
+  - Self-contained initialization from zero (paths, CLI, OpenCLI, SMAPI)
+output:
+  format: CLI + git commits
+  summary: Mod update/install report with version changes
+examples:
+  - input: "更新星露谷mod"
+    context: User has mods installed, wants to check for updates
+  - input: "安装 Chests Anywhere"
+    context: User wants to install a new mod by name
+  - input: "update Lookup Anything"
+    context: User wants to update a specific mod
+references:
+  - https://github.com/jackwener/opencli
+  - https://github.com/Pathoschild/SMAPI
+maturity: production
+version: "1.0.0"
