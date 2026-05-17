@@ -1,0 +1,20 @@
+{
+  "features": [
+    {
+      "id": "feat-001",
+      "name": "Codebase map",
+      "description": "Map existing codebase structure and document in .planning/codebase/",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "7 documents created: STACK, INTEGRATIONS, ARCHITECTURE, STRUCTURE, CONVENTIONS, TESTING, CONCERNS"
+    },
+    {
+      "id": "feat-002",
+      "name": "Harness setup",
+      "description": "Create AGENTS.md, init.sh, feature_list.json, progress.md",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "AGENTS.md, init.sh, feature_list.json, progress.md created"
+    }
+  ]
+}
