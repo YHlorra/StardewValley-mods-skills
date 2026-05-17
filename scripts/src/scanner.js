@@ -1,13 +1,18 @@
 const fs = require('fs');
 const path = require('path');
 const { parseManifest } = require('./manifest');
+const { loadCache, saveCache, diff } = require('./cache');
 
 /**
  * Scan a mods directory for all valid mod folders.
  * @param {string} modsDir
- * @returns {{scanned_at: string, mods_dir: string, mods: Array, skipped: Array}}
+ * @param {{ useCache?: boolean, cachePath?: string }} [options]
+ * @returns {{scanned_at: string, mods_dir: string, mods: Array, skipped: Array, diff?: {new: Array, updated: Array, removed: Array}}}
  */
-function scanMods(modsDir) {
+function scanMods(modsDir, options = {}) {
+  const cachePath = options.cachePath || path.join(__dirname, '..', 'mods.json');
+  const useCache = options.useCache !== false;
+
   const result = {
     scanned_at: new Date().toISOString(),
     mods_dir: modsDir,
@@ -15,7 +20,18 @@ function scanMods(modsDir) {
     skipped: [],
   };
 
+  // Load old cache before scanning (for diff computation)
+  let oldMods = [];
+  if (useCache) {
+    const oldCache = loadCache(cachePath);
+    oldMods = oldCache ? oldCache.mods : [];
+  }
+
   if (!fs.existsSync(modsDir)) {
+    if (useCache) {
+      result.diff = diff(oldMods, []);
+      saveCache(cachePath, result);
+    }
     return result;
   }
 
@@ -84,6 +100,11 @@ function scanMods(modsDir) {
         folderName: item,
       });
     }
+  }
+
+  if (useCache) {
+    result.diff = diff(oldMods, result.mods);
+    saveCache(cachePath, result);
   }
 
   return result;

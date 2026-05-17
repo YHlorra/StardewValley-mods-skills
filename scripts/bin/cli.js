@@ -12,6 +12,8 @@ let modsPath = null;
 let outputJson = false;
 let verbose = false;
 let subcommand = null;
+let useCache = true;
+let cachePath = path.join(__dirname, '..', 'mods.json');
 
 // Detect subcommand
 if (args[0] === 'check') {
@@ -33,6 +35,12 @@ for (let i = 0; i < parsedArgs.length; i++) {
     outputJson = true;
   } else if (parsedArgs[i] === '-v' || parsedArgs[i] === '--verbose') {
     verbose = true;
+  } else if (parsedArgs[i] === '--cache') {
+    useCache = true;
+  } else if (parsedArgs[i] === '--no-cache') {
+    useCache = false;
+  } else if (parsedArgs[i] === '--cache-path' && parsedArgs[i + 1]) {
+    cachePath = path.resolve(parsedArgs[++i]);
   }
 }
 
@@ -59,7 +67,7 @@ if (subcommand === 'check') {
   }
 
   // Scan
-  const result = scanMods(modsPath);
+  const result = scanMods(modsPath, { useCache, cachePath });
 
   // Handle no mods
   if (result.mods.length === 0 && result.skipped.length === 0) {
@@ -133,7 +141,7 @@ if (subcommand === 'update') {
   }
 
   // Scan and find target mod
-  const result = scanMods(modsPath);
+  const result = scanMods(modsPath, { useCache, cachePath });
   const targetMod = result.mods.find((m) => m.name === modName);
 
   if (!targetMod) {
@@ -380,7 +388,7 @@ if (!fs.existsSync(modsPath)) {
 }
 
 // Scan
-const result = scanMods(modsPath);
+const result = scanMods(modsPath, { useCache, cachePath });
 
 // Handle no mods
 if (result.mods.length === 0 && result.skipped.length === 0) {
