@@ -1,7 +1,25 @@
+# Dependencies
 node_modules/
+
+# Environment (user-specific paths)
 .env
 .stardew-mod-kit/cache/
+
+# OpenCode / Claude AI workspace state
 .omc/
 .claude/
+.sisyphus/
+
+# Development planning docs (not part of skill)
+.planning/
+
+# Docs (external documentation)
 docs/
+
+# Mod list cache (generated, user-specific)
 scripts/mods.json
+
+# OS垃圾
+.DS_Store
+Thumbs.db
+nul

@@ -1,4 +1,4 @@
-# AGENTS.md
+# AGENTS.md / CLAUDE.md
 
 StardewValley-mods-skills — Claude Code skill for managing Stardew Valley mod updates and installation.
 
@@ -43,7 +43,10 @@ A feature is done when:
 node scripts/bin/cli.js --help
 
 # Scan test
-node scripts/bin/cli.js scan --path scripts
+node scripts/bin/cli.js scan
+
+# Check mod updates (requires SMAPI)
+node scripts/bin/cli.js check
 
 # Nexus path check (requires OpenCLI + Chrome)
 opencli doctor

@@ -15,12 +15,14 @@ function formatTable(mods, verbose, modsDir, skipped) {
 
   // Column widths
   const nameWidth = Math.min(Math.max(...mods.map(m => m.name.length), 20), 40);
+  const descWidth = Math.min(Math.max(...mods.map(m => (m.description || '').length), 30), 50);
   const versionWidth = 12;
   const sourceWidth = 25;
 
   // Header
   const header = [
     'Name'.padEnd(nameWidth),
+    'Description'.padEnd(descWidth),
     'Version'.padEnd(versionWidth),
     'Source',
   ].join('  ');
@@ -31,9 +33,11 @@ function formatTable(mods, verbose, modsDir, skipped) {
   for (const mod of mods) {
     const source = (mod.update_keys || []).join(', ') || '-';
     const name = mod.name.substring(0, nameWidth).padEnd(nameWidth);
+    const desc = (mod.description || '');
+    const descStr = desc.length > descWidth ? desc.substring(0, descWidth - 3) + '...' : desc.padEnd(descWidth);
     const version = mod.version.padEnd(versionWidth);
     const sourceStr = source.substring(0, sourceWidth).padEnd(sourceWidth);
-    lines.push(`${name}  ${version}  ${sourceStr}`);
+    lines.push(`${name}  ${descStr}  ${version}  ${sourceStr}`);
     if (verbose) {
       lines.push(`  Path: ${mod.path}`);
     }

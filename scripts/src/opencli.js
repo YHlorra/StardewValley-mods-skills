@@ -1,177 +1,206 @@
 const { execSync } = require('child_process');
+const path = require('path');
+const fs = require('fs');
 
 /**
  * Shared OpenCLI interface for Stardew Valley mods skill.
  *
- * ## Architecture note
- *
- * OpenCLI provides structured browser commands (browser click, browser state,
- * browser find, browser wait selector, etc.) that return JSON envelopes with
- * match_level, error codes, and fingerprints. We use these for light DOM
- * interactions wherever possible.
+ * OpenCLI provides structured browser commands (click, state, find, wait, etc.)
+ * that return JSON envelopes. We use these for light DOM interactions wherever
+ * possible.
  *
  * The ONE exception is Shadow DOM. Nexus Mods uses Web Components
  * (<mod-file-download>, <download-modal>, <slow-download-prompt>) whose
  * interactive elements live inside shadowRoot. OpenCLI's structured commands
- * (state/find/click) operate on document.querySelectorAll and cannot
- * penetrate shadow DOM boundaries. For these elements we use browser eval
- * with element.shadowRoot.querySelector(), which is the only viable approach.
- *
- * Per OpenCLI spec: "eval is read-only" — we document every eval usage that
- * performs writes and explain why structured commands cannot be used.
+ * operate on document.querySelectorAll and cannot penetrate shadow DOM.
+ * For these elements we use browser eval with element.shadowRoot.querySelector().
  *
  * @see references/nexus-ui-paths.md
  */
 
+// ── Session resolution ──────────────────────────────────────────
+
+let _session = null;
+
 /**
- * Run an opencli command via execSync.
- *
- * Rules for eval JS code:
- * - Collapsed to single line (cmd.exe cannot handle multi-line args)
- * - Must NOT use // comments (they'd eat the rest of the single-line code)
- * - Use single quotes for strings (avoid cmd.exe double-quote escaping)
- *
- * @param {string[]} args - opencli subcommand + arguments
- * @returns {string} stdout from opencli
+ * Resolve the OpenCLI browser session name.
+ * Priority: env OPENCLI_SESSION > opencli doctor autodetect > 'stardew'
  */
-function runOpencliCommand(args) {
-  if (args[0] === 'browser' && args[1] === 'eval' && args.length === 3) {
-    const js = args[2].replace(/\r?\n/g, ' ').replace(/ +/g, ' ');
-    const cmd = `opencli browser eval "${js}"`;
-    try {
-      return execSync(cmd, { shell: true, encoding: 'utf8' });
-    } catch (e) {
-      const preview = js.substring(0, 100);
-      throw new Error(`eval[${preview}...] ` + (e.stderr || e.message));
-    }
+function resolveSession() {
+  if (_session) return _session;
+  if (process.env.OPENCLI_SESSION) {
+    _session = process.env.OPENCLI_SESSION;
+    return _session;
   }
+  try {
+    const out = execSync('opencli doctor', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+    const m = out.match(/•\s+(\S+):\s+connected/);
+    if (m) { _session = m[1]; return _session; }
+  } catch (_) {}
+  _session = 'stardew';
+  return _session;
+}
+
+function getSession() { return resolveSession(); }
+
+// ── Shell-safe URL quoting ───────────────────────────────────────
+
+function quoteUrl(url) {
+  // cmd.exe interprets & as command separator; wrap URL in double quotes
+  if (process.platform === 'win32') return '"' + url.replace(/"/g, '\\"') + '"';
+  return "'" + url.replace(/'/g, "\\'") + "'";
+}
+
+// ── Low-level exec ───────────────────────────────────────────────
+
+function runOpencliCommand(args) {
   const cmd = 'opencli ' + args.join(' ');
   try {
-    return execSync(cmd, { shell: true, encoding: 'utf8' });
+    return execSync(cmd, { shell: true, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
   } catch (e) {
     throw new Error(e.stderr || e.message);
   }
 }
 
-/**
- * Parse OpenCLI JSON envelope, returning null on parse failure.
- * @param {string} output - Raw stdout from opencli
- * @returns {object|null}
- */
 function parseEnvelope(output) {
   if (!output) return null;
-  try {
-    return JSON.parse(output.trim());
-  } catch {
-    return null;
-  }
+  try { return JSON.parse(output.trim()); } catch { return null; }
 }
 
-// ── Structured browser commands (light DOM) ──────────────────────
+// ── Structured browser commands ──────────────────────────────────
 
-/**
- * Open a URL in the browser.
- * @param {string} url
- * @returns {string} stdout
- */
 function openPage(url) {
-  return runOpencliCommand(['browser', 'open', url]);
+  const session = getSession();
+  return runOpencliCommand(['browser', session, 'open', quoteUrl(url)]);
 }
 
-/**
- * Click an element by CSS selector (light DOM only).
- * Returns the parsed envelope or null on failure.
- * @param {string} selector - CSS selector
- * @param {object} [opts]
- * @param {number} [opts.nth] - nth match (for ambiguous selectors)
- * @returns {{clicked: boolean, target: string, matches_n: number, match_level: string} | {error: object} | null}
- */
-function clickElement(selector, opts = {}) {
-  const args = ['browser', 'click', selector];
-  if (opts.nth !== undefined) args.push('--nth', String(opts.nth));
-  try {
-    const output = runOpencliCommand(args);
-    return parseEnvelope(output);
-  } catch (e) {
-    return null;
-  }
+function findByText(text, limit) {
+  const session = getSession();
+  const args = ['browser', session, 'find', '--text', text];
+  if (limit) args.push('--limit', String(limit));
+  const out = runOpencliCommand(args);
+  return parseEnvelope(out);
 }
 
-/**
- * Wait for a CSS selector to appear in the page (light DOM only).
- * @param {string} selector
- * @param {number} [timeoutMs=10000]
- * @returns {string} stdout
- */
-function waitForSelector(selector, timeoutMs = 10000) {
-  return runOpencliCommand(['browser', 'wait', 'selector', selector, '--timeout', String(timeoutMs)]);
+function clickRef(ref) {
+  const session = getSession();
+  const out = runOpencliCommand(['browser', session, 'click', String(ref)]);
+  return parseEnvelope(out);
 }
 
-/**
- * Wait for text to appear in the page.
- * @param {string} text
- * @param {number} [timeoutMs=10000]
- * @returns {string} stdout
- */
-function waitForText(text, timeoutMs = 10000) {
-  return runOpencliCommand(['browser', 'wait', 'text', text, '--timeout', String(timeoutMs)]);
+function clickElement(selector, opts) {
+  const session = getSession();
+  const args = ['browser', session, 'click', selector];
+  if (opts && opts.nth !== undefined) args.push('--nth', String(opts.nth));
+  const out = runOpencliCommand(args);
+  return parseEnvelope(out);
 }
 
-/**
- * Hard sleep — last resort per OpenCLI spec.
- * Only use when no selector or text is predictable (e.g. SPA transitions,
- * shadow DOM renders, or browser download initiation).
- * @param {number} seconds
- * @returns {string} stdout
- */
+function waitForSelector(selector, timeoutMs) {
+  const session = getSession();
+  return runOpencliCommand(['browser', session, 'wait', 'selector', selector,
+    '--timeout', String(timeoutMs || 10000)]);
+}
+
+function waitForText(text, timeoutMs) {
+  const session = getSession();
+  return runOpencliCommand(['browser', session, 'wait', 'text', text,
+    '--timeout', String(timeoutMs || 10000)]);
+}
+
 function waitForPage(seconds) {
-  return runOpencliCommand(['browser', 'wait', 'time', String(seconds)]);
+  const session = getSession();
+  return runOpencliCommand(['browser', session, 'wait', 'time', String(seconds || 3)]);
 }
 
-/**
- * Get current page URL.
- * @returns {string} URL
- */
+function waitDownload(timeoutMs) {
+  const session = getSession();
+  const args = ['browser', session, 'wait', 'download'];
+  if (timeoutMs) args.push('--timeout', String(timeoutMs));
+  const out = runOpencliCommand(args);
+  return parseEnvelope(out);
+}
+
 function getUrl() {
-  return runOpencliCommand(['browser', 'get', 'url']).trim();
+  const session = getSession();
+  return runOpencliCommand(['browser', session, 'get', 'url']).trim();
 }
 
-/**
- * Get current page title.
- * @returns {string} title
- */
 function getTitle() {
-  return runOpencliCommand(['browser', 'get', 'title']).trim();
+  const session = getSession();
+  return runOpencliCommand(['browser', session, 'get', 'title']).trim();
 }
 
-// ── Eval-based commands (shadow DOM or complex traversal) ────────
+function evalInPage(jsCode) {
+  const session = getSession();
+  const collapsed = jsCode.replace(/\r?\n/g, ' ').replace(/  +/g, ' ');
+  return runOpencliCommand(['browser', session, 'eval', collapsed]);
+}
+
+// ── Shadow DOM helpers ───────────────────────────────────────────
 
 /**
- * Evaluate JavaScript in the page.
- *
- * WARNING: Per OpenCLI spec, eval is READ-ONLY. Only use this for:
- * 1. Reading shadow DOM content (structured commands can't penetrate shadowRoot)
- * 2. Complex DOM traversal with text-based filtering (find/click lack this)
- * 3. Shadow DOM clicks — documented and unavoidable for Nexus Web Components
- *
- * Every write via eval must have a comment explaining why structured
- * commands cannot be used for that specific step.
- *
- * @param {string} jsCode - JavaScript to execute (IIFE returning JSON recommended)
- * @returns {string} eval result
+ * Click the "Slow download" button inside <mod-file-download> shadow DOM.
+ * This is unavoidable — OpenCLI structured commands cannot penetrate shadowRoot.
  */
-function evalInPage(jsCode) {
-  return runOpencliCommand(['browser', 'eval', jsCode]);
+function clickSlowDownload() {
+  return evalInPage(
+    "var md=document.querySelector('mod-file-download');" +
+    "if(md&&md.shadowRoot){var btn=md.shadowRoot.querySelector('button');" +
+    "if(btn){btn.click();return'clicked:'+btn.textContent.trim()}" +
+    "return'no-btn'}return'no-md'"
+  );
+}
+
+// ── Dependency checking ──────────────────────────────────────────
+
+/**
+ * Extract dependency names and Nexus IDs from the requirements popup.
+ * Call after clicking Manual on a mod page with Path A.
+ * @returns {{name: string, nexusId: string|null}[]}
+ */
+function getPopupDependencies() {
+  const raw = evalInPage(
+    "var a=document.querySelectorAll('.mfp-content a');" +
+    "var r=[];for(var i=0;i<a.length;i++){" +
+    "var h=a[i].getAttribute('href')||'';var m=h.match(/mods\\/(\\d+)/);" +
+    "var t=a[i].textContent.trim().replace(/chevron_right/g,'');" +
+    "if(t&&t!=='Download'&&a[i].offsetParent!==null)r.push({name:t,nexusId:m?m[1]:null})" +
+    "}JSON.stringify(r)"
+  );
+  try { return JSON.parse(raw.trim()); } catch { return []; }
+}
+
+/**
+ * Find the Download link in the requirements popup and click it.
+ * Returns true if clicked successfully.
+ */
+function clickPopupDownload() {
+  const result = findByText('Download', 3);
+  if (!result || !result.entries) return false;
+  const dl = result.entries.find(function(e) {
+    return e.visible && e.attrs.href && e.attrs.href.indexOf('file_id') !== -1;
+  });
+  if (!dl) return false;
+  clickRef(dl.ref);
+  return true;
 }
 
 module.exports = {
   runOpencliCommand,
+  getSession,
   openPage,
+  findByText,
+  clickRef,
   clickElement,
   waitForSelector,
   waitForText,
   waitForPage,
+  waitDownload,
   getUrl,
   getTitle,
   evalInPage,
+  clickSlowDownload,
+  getPopupDependencies,
+  clickPopupDownload,
 };

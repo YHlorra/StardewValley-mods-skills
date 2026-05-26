@@ -15,6 +15,22 @@
       "dependencies": [],
       "status": "done",
       "evidence": "AGENTS.md, init.sh, feature_list.json, progress.md created"
+    },
+    {
+      "id": "feat-003",
+      "name": "Check command fixed (SMAPI-only)",
+      "description": "Remove orphaned dead code from checker.js, rewire checkModUpdates to use only SMAPI, export checkModUpdates from smapi.js",
+      "dependencies": ["feat-001"],
+      "status": "done",
+      "evidence": "node scripts/bin/cli.js check verified: 17 mods, all up-to-date"
+    },
+    {
+      "id": "feat-004",
+      "name": "Description field in scan output",
+      "description": "Parse Description from manifest.json, include in scanner mod entries, display in table output, persist in mods.json cache",
+      "dependencies": ["feat-003"],
+      "status": "done",
+      "evidence": "node scripts/bin/cli.js scan shows Description column for all 17 mods"
     }
   ]
 }

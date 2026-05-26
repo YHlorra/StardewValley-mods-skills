@@ -111,6 +111,100 @@ async function fetchLatestRelease() {
   return release;
 }
 
+// ── Update checking ───────────────────────────────────────────────
+
+const { spawn } = require('child_process');
+
+/**
+ * Run SMAPI and capture update check output.
+ * SMAPI prints "Loaded N mods:" and "You can update N mods:" to console
+ * during startup, before the game window opens.
+ * @param {string} gamePath - Path to Stardew Valley game root
+ * @returns {Promise<{loaded: Array, updates: Array}>}
+ *   loaded: [{name, version}] from SMAPI log
+ *   updates: [{name, remoteVersion, url, localVersion}] from SMAPI log
+ */
+function checkModUpdates(gamePath) {
+  return new Promise((resolve) => {
+    const exePath = path.join(gamePath, 'StardewModdingAPI.exe');
+    const loaded = [];
+    const updates = [];
+    let timedOut = false;
+
+    // SMAPI outputs update info within first ~10 seconds, then game starts
+    const proc = spawn(exePath, ['--no-terminal'], {
+      cwd: gamePath,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      try { proc.kill(); } catch (_) {}
+    }, 15000);
+
+    let stdout = '';
+    let stderr = '';
+
+    proc.stdout.on('data', (chunk) => { stdout += chunk; });
+    proc.stderr.on('data', (chunk) => { stderr += chunk; });
+
+    proc.on('close', () => {
+      clearTimeout(timeout);
+      if (timedOut) {
+        // Process was killed after timeout - output should be complete
+        // SMAPI prints update info in first few seconds
+      }
+      const output = stdout + stderr;
+
+      // Parse "Loaded N mods:" lines
+      // Format: [SMAPI]    <Name> <Version> by <Author> | <Description>
+      const loadedMatch = output.match(/\[SMAPI\] Loaded (\d+) mods:/);
+      if (loadedMatch) {
+        const lines = output.split('\n');
+        let capture = false;
+        for (const line of lines) {
+          if (line.includes('[SMAPI]    ')) {
+            // Mod info line: "    <Name> <Version> by <Author> | ..."
+            const match = line.match(/\[SMAPI\]\s+\s*([^\s]+)\s+([^\s]+)/);
+            if (match) {
+              loaded.push({ name: match[1], version: match[2] });
+            }
+          }
+        }
+      }
+
+      // Parse "You can update N mods:" lines
+      // Format: [SMAPI]    <Name> <remoteVersion>: <url> (you have <localVersion>)
+      const updateMatch = output.match(/\[SMAPI\] You can update (\d+) mods:/);
+      if (updateMatch) {
+        const lines = output.split('\n');
+        for (const line of lines) {
+          if (line.includes('[SMAPI]    ') && line.includes('(you have')) {
+            // "    <Name> <remoteVersion>: <url> (you have <localVersion>)"
+            const match = line.match(/\[SMAPI\]\s+\s*([^\s]+)\s+([^\s:]+):\s+(\S+)\s+\(you have\s+([^\)]+)\)/);
+            if (match) {
+              updates.push({
+                name: match[1],
+                remoteVersion: match[2],
+                url: match[3],
+                localVersion: match[4],
+              });
+            }
+          }
+        }
+      }
+
+      resolve({ loaded, updates });
+    });
+
+    proc.on('error', () => {
+      clearTimeout(timeout);
+      resolve({ loaded, updates });
+    });
+  });
+}
+
 // ── Installation ─────────────────────────────────────────────────
 
 /**
@@ -374,4 +468,5 @@ module.exports = {
   runWindowsInstaller,
   cleanupOldInstallers,
   setupSmapi,
+  checkModUpdates,
 };

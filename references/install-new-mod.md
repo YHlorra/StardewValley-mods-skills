@@ -33,11 +33,42 @@ opencli browser open "https://www.nexusmods.com/stardewvalley/mods/{modId}"
 → Follow the appropriate path from nexus-ui-paths.md
 ```
 
-### Step 2: Download
+### Step 2: Check dependencies (MANDATORY — stop here if missing)
+
+**Before downloading, always check what this mod requires.** The requirements popup appears after clicking "Manual" on Path A mods. For non-Path-A mods, check the mod's Nexus page description.
+
+1. After clicking Manual, the `.mfp-content` popup lists required mods with links:
+   ```js
+   // Extract dependency names from the popup
+   document.querySelectorAll('.mfp-content a').forEach(a => {
+     if (a.href.includes('/mods/')) console.log(a.textContent.trim());
+   });
+   ```
+
+2. Compare against already-installed mods:
+   ```bash
+   node scripts/bin/cli.js scan --json 2>/dev/null | node -e "..." 
+   ```
+   Or check `scripts/mods.json` cache for the list of installed UniqueIDs/Names.
+
+3. **Stop and ask the user:**
+   ```
+   This mod requires:
+     ✅ Content Patcher (already installed)
+     ❌ Json Assets (NOT installed — Nexus:1720)
+     ❌ Mail Framework Mod (NOT installed — Nexus:1536)
+
+   Install the 2 missing prerequisites first, or abort?
+   ```
+
+4. If user chooses to install missing deps — recurse into the same install flow for each missing mod.
+5. If user aborts — stop. Do not continue to Step 3.
+
+### Step 3: Download
 
 Same as update — browser downloads .zip to the downloads directory.
 
-### Step 3: Determine target folder name
+### Step 4: Determine target folder name
 
 Unlike updates, a fresh install doesn't have an existing folder. Options:
 
@@ -52,7 +83,7 @@ Unlike updates, a fresh install doesn't have an existing folder. Options:
    mkdir "<mods-dir>/<folder-name>"
    ```
 
-### Step 4: Extract and place
+### Step 5: Extract and place
 
 ```bash
 powershell -c "Expand-Archive -Path '<zip>' -DestinationPath '<mods-dir>/<folder-name>' -Force"
@@ -60,7 +91,7 @@ powershell -c "Expand-Archive -Path '<zip>' -DestinationPath '<mods-dir>/<folder
 
 If the zip contains nested folders (common: `ModName-version/ModName/...`), move files up one level so `manifest.json` is directly in the target folder.
 
-### Step 5: Verify
+### Step 6: Verify
 
 ```bash
 node scripts/bin/cli.js scan --path "<mods-dir>"
@@ -68,7 +99,7 @@ node scripts/bin/cli.js scan --path "<mods-dir>"
 
 The new mod should appear in the scan results.
 
-### Step 6: Git commit
+### Step 7: Git commit
 
 ```bash
 git -C "<mods-dir>" add "<folder-name>"

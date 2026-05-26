@@ -22,12 +22,14 @@ if (args[0] === 'check') {
   subcommand = 'update';
 } else if (args[0] === 'rollback') {
   subcommand = 'rollback';
+} else if (args[0] === 'install') {
+  subcommand = 'install';
 } else if (args[0] === 'setup-smapi') {
   subcommand = 'setup-smapi';
 }
 
 // Parse arguments (handle subcommand)
-const parsedArgs = subcommand === 'check' ? args.slice(1) : args;
+const parsedArgs = (subcommand === 'check' || subcommand === 'install') ? args.slice(1) : args;
 for (let i = 0; i < parsedArgs.length; i++) {
   if (parsedArgs[i] === '--path' && parsedArgs[i + 1]) {
     modsPath = path.resolve(parsedArgs[++i]);
@@ -76,7 +78,8 @@ if (subcommand === 'check') {
   }
 
   // Check updates
-  checkModUpdates(result.mods).then((checkResults) => {
+  const gamePath = path.dirname(modsPath);
+  checkModUpdates(result.mods, { gamePath }).then((checkResults) => {
     const checkedAt = new Date().toISOString();
 
     // Build summary
@@ -224,6 +227,47 @@ if (subcommand === 'update') {
     }
   }).catch((err) => {
     console.error('Error updating mod:', err.message);
+    process.exit(1);
+  });
+
+  return;
+}
+
+// Install command
+if (subcommand === 'install') {
+  const fs = require('fs');
+  const { installMod } = require('../src/installer');
+
+  const modId = args[1];
+  if (!modId) {
+    console.error('Usage: stardew-mod-kit install <mod-id> [--path <mods-dir>]');
+    process.exit(1);
+  }
+
+  // Resolve mods directory
+  if (!modsPath) {
+    const gamePath = detectGamePath();
+    if (!gamePath) {
+      console.error('Stardew Valley not found. Use --path to specify mods directory.');
+      process.exit(1);
+    }
+    modsPath = path.join(gamePath, 'mods');
+  }
+
+  if (!fs.existsSync(modsPath)) {
+    console.error('Mods directory not found: ' + modsPath);
+    process.exit(1);
+  }
+
+  const downloadsDir = process.env.STARDEW_MOD_KIT_DOWNLOAD_DIR || path.join(process.cwd(), 'downloads');
+
+  installMod(modId, modsPath, downloadsDir).then(function(result) {
+    if (result.success) {
+      console.log('Install complete. Run scan to verify: node scripts/bin/cli.js scan');
+    }
+    process.exit(result.success ? 0 : 1);
+  }).catch(function(err) {
+    console.error('Install error:', err.message);
     process.exit(1);
   });
 

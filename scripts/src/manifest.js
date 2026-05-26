@@ -41,6 +41,7 @@ function parseManifest(manifestPath) {
     const name = data.name || data.Name;
     const version = data.version || data.Version;
     const update_keys = data.update_keys || data.UpdateKeys || [];
+    const description = data.description || data.Description || '';
     if (!id || !name) {
       return { error: 'manifest.json missing required fields (id, name)' };
     }
@@ -49,6 +50,7 @@ function parseManifest(manifestPath) {
       name,
       version: version || 'unknown',
       update_keys,
+      description,
       path: manifestPath,
       folderName: path.dirname(manifestPath).split(path.sep).pop(),
     };

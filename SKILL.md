@@ -2,8 +2,8 @@
 name: StardewValley-mods-skills
 description: >
   Update and install Stardew Valley mods end-to-end.
-  Scan, check Nexus/GitHub sources, download via OpenCLI browser,
-  extract, replace files, and git commit. Supports fresh install from Nexus mod ID.
+  Scan mods with descriptions, check updates via SMAPI, download Nexus mods via OpenCLI browser,
+  extract, replace files, and git commit. Supports fresh install from Nexus mod ID with dependency pre-flight.
   Trigger: user asks to update/install/check Stardew Valley mods (Chinese or English).
 triggers:
   - 更新星露谷mod
@@ -40,6 +40,7 @@ The skill handles initialization from zero:
 ```bash
 node scripts/bin/cli.js scan        [--path <mods-dir>] [--json]
 node scripts/bin/cli.js check       [--path <mods-dir>] [--json]
+node scripts/bin/cli.js install     <mod-id> [--path <mods-dir>]
 node scripts/bin/cli.js update      <mod-name> [--path <mods-dir>]
 node scripts/bin/cli.js rollback    <mod-name> [--path <mods-dir>]
 node scripts/bin/cli.js setup-smapi [--path <game-dir>] [--check] [--force] [--json]
@@ -68,10 +69,11 @@ The CLI's `update` command requires an existing mod. To install a **brand new mo
 Given a Nexus mod ID:
 1. Open https://www.nexusmods.com/stardewvalley/mods/{modId}
 2. Detect UI path (same 4-path decision tree as update)
-3. Download via browser automation
-4. Read zip structure to determine folder name
-5. Extract to Mods directory
-6. git commit as "Install <ModName> v<version>"
+3. ⚠️ Check dependencies — compare requirements popup against installed mods, ask user
+4. Download via browser automation
+5. Read zip structure to determine folder name
+6. Extract to Mods directory
+7. git commit as "Install <ModName> v<version>"
 ```
 
 All Nexus mods follow the same URL pattern — only the ID changes. See [references/install-new-mod.md](references/install-new-mod.md).
@@ -90,11 +92,11 @@ The CLI is built as a pipeline:
 
 | Step | Source | What it does |
 |------|--------|-------------|
-| Scan | `scripts/src/scanner.js` | Discover mods from directory tree |
-| Parse | `scripts/src/manifest.js` | Read manifest.json with sanitization |
-| Detect | `scripts/src/nexus.js` / `github.js` | Identify update source from UpdateKeys |
-| Check | `scripts/src/checker.js` | Compare local vs remote version |
+| Scan | `scripts/src/scanner.js` | Discover mods from directory tree, capture descriptions |
+| Parse | `scripts/src/manifest.js` | Read manifest.json with sanitization, extract Description |
+| Check | `scripts/src/checker.js` → `smapi.js` | Run SMAPI --no-terminal, parse update output |
 | Download | `scripts/src/downloader.js` | Get latest release (fetch for GitHub, browser for Nexus) |
+| Detect | `scripts/src/nexus.js` / `github.js` | Identify update source from UpdateKeys (for update/download) |
 | Update | `scripts/src/updater.js` | Extract zip → copy files → git commit |
 
 ## Key References
